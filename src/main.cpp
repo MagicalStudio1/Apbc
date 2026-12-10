@@ -78,8 +78,8 @@ class $modify(MagicalCounterPlayLayer, PlayLayer) {
         CCLabelBMFont* counterLabel = nullptr;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
         if (settings::counters()) {
             auto label = CCLabelBMFont::create("0", "bigFont.fnt");
@@ -106,7 +106,7 @@ class $modify(MagicalCounterPlayLayer, PlayLayer) {
     }
 
     void pushButton(int button, bool isPush) {
-        PlayLayer::pushButton(button, isPush);
+        GJBaseGameLayer::pushButton(button, isPush);
         CounterSession::get().recordClick(isPush);
     }
 
