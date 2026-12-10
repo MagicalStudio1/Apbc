@@ -12,5 +12,15 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 
+# The SDK root normally sets this via cmake/Platform.cmake; set it here so
+# GeodeFile.cmake can read the matching "gd" entry from mod.json.
+if (WIN32)
+    set(GEODE_TARGET_PLATFORM_JSON "win")
+elseif (ANDROID)
+    set(GEODE_TARGET_PLATFORM_JSON "android")
+elseif (APPLE)
+    set(GEODE_TARGET_PLATFORM_JSON "mac")
+endif()
+
 include($ENV{GEODE_SDK}/cmake/GeodeFile.cmake)
 setup_geode_mod(${PROJECT_NAME})
