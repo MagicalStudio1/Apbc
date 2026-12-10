@@ -12,9 +12,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            platform: android
+            target: Android64
           - os: windows-latest
-            platform: windows
+            target: Win64
     runs-on: ${{ matrix.os }}
     steps:
       # actions/checkout cannot fetch this repo (it uses SHA-256 object IDs),
@@ -26,13 +26,13 @@ jobs:
             "https://github.com/$GITHUB_REPOSITORY.git" .
 
       - name: Build mod
+        id: build
         uses: geode-sdk/build-geode-mod@main
         with:
-          platform: ${{ matrix.platform }}
+          target: ${{ matrix.target }}
 
       - name: Upload .geode file
         uses: actions/upload-artifact@v4
         with:
-          name: magical-counter-${{ matrix.platform }}
-          path: "*.geode"
-          if-no-files-found: warn
+          name: magical-counter-${{ matrix.target }}
+          path: ${{ steps.build.outputs.build-output }}
