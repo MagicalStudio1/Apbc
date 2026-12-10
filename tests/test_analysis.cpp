@@ -71,6 +71,30 @@ static void testTpsClamp() {
     CHECK(clampRecordingTPS(1000000) == 100000);
 }
 
+static void testInsertKeepsOrder() {
+    std::vector<ClickRecord> c = {{1, true}, {5, true}};
+    insertClick(c, {3, true});
+    insertClick(c, {9, true});
+    CHECK(c.size() == 4);
+    CHECK(c[0].frame == 1 && c[1].frame == 3 && c[2].frame == 5 && c[3].frame == 9);
+}
+
+static void testRemoveAt() {
+    std::vector<ClickRecord> c = {{1, true}, {2, true}};
+    CHECK(removeClickAt(c, 0));
+    CHECK(c.size() == 1 && c[0].frame == 2);
+    CHECK(!removeClickAt(c, 5));
+}
+
+static void testShiftResortsAndClamps() {
+    std::vector<ClickRecord> c = {{1, true}, {10, true}};
+    CHECK(shiftClickAt(c, 1, -9));   // 10 -> 1, now sorted as [1,1]
+    CHECK(c[0].frame == 1 && c[1].frame == 1);
+    CHECK(shiftClickAt(c, 0, -50));  // clamps at 0
+    CHECK(c[0].frame == 0);
+    CHECK(!shiftClickAt(c, 9, 1));
+}
+
 int main() {
     testScanIgnoresReleases();
     testFastDropsSameFrame();
@@ -79,6 +103,9 @@ int main() {
     testLargeGapFallsIntoOpenBucket();
     testEmptyInput();
     testTpsClamp();
+    testInsertKeepsOrder();
+    testRemoveAt();
+    testShiftResortsAndClamps();
 
     if (failures == 0) {
         std::printf("All tests passed.\n");

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <climits>
 #include <map>
@@ -98,6 +99,33 @@ inline AnalysisResult analyzeClicks(
 // Recording TPS is clamped to the range allowed by the "fps" setting.
 inline int64_t clampRecordingTPS(int64_t tps) {
     return std::clamp<int64_t>(tps, 10, 100000);
+}
+
+// ---------------------------------------------------------------------------
+// Edit Clicks helpers (operate on a click list in place)
+// ---------------------------------------------------------------------------
+
+// Insert a click keeping the list sorted by frame (stable for equal frames).
+inline void insertClick(std::vector<ClickRecord>& clicks, ClickRecord c) {
+    auto it = std::upper_bound(clicks.begin(), clicks.end(), c,
+        [](const ClickRecord& a, const ClickRecord& b) { return a.frame < b.frame; });
+    clicks.insert(it, c);
+}
+
+// Remove the click at index. Returns false if the index is out of range.
+inline bool removeClickAt(std::vector<ClickRecord>& clicks, size_t idx) {
+    if (idx >= clicks.size()) return false;
+    clicks.erase(clicks.begin() + static_cast<std::ptrdiff_t>(idx));
+    return true;
+}
+
+// Move the click at index by delta frames and re-sort. Frames never go below 0.
+inline bool shiftClickAt(std::vector<ClickRecord>& clicks, size_t idx, int64_t delta) {
+    if (idx >= clicks.size()) return false;
+    clicks[idx].frame = std::max<int64_t>(0, clicks[idx].frame + delta);
+    std::stable_sort(clicks.begin(), clicks.end(),
+        [](const ClickRecord& a, const ClickRecord& b) { return a.frame < b.frame; });
+    return true;
 }
 
 } // namespace magical
