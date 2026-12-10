@@ -95,6 +95,16 @@ static void testShiftResortsAndClamps() {
     CHECK(!shiftClickAt(c, 9, 1));
 }
 
+static void testFormatCountsOrderAndZeros() {
+    auto res = analyzeClicks(presses({0, 2, 7}), ScanMode::Classic, AnalysisMode::Precise);
+    auto lines = formatCounts(res);
+    CHECK(lines.size() == makeBuckets().size());
+    CHECK(lines[0] == "1: 0");
+    CHECK(lines[1] == "2: 1");
+    CHECK(lines[4] == "5-6: 1");
+    CHECK(lines.back() == "25+: 0");
+}
+
 int main() {
     testScanIgnoresReleases();
     testFastDropsSameFrame();
@@ -106,6 +116,7 @@ int main() {
     testInsertKeepsOrder();
     testRemoveAt();
     testShiftResortsAndClamps();
+    testFormatCountsOrderAndZeros();
 
     if (failures == 0) {
         std::printf("All tests passed.\n");

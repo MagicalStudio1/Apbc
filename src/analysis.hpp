@@ -128,4 +128,16 @@ inline bool shiftClickAt(std::vector<ClickRecord>& clicks, size_t idx, int64_t d
     return true;
 }
 
+// Format the "Counts" table in bucket order, including empty buckets.
+// Each line looks like "1: 4". Buckets with no clicks show 0.
+inline std::vector<std::string> formatCounts(const AnalysisResult& res) {
+    std::vector<std::string> lines;
+    for (auto const& b : makeBuckets()) {
+        auto it = res.countsPerBucket.find(b.label);
+        int n = it == res.countsPerBucket.end() ? 0 : it->second;
+        lines.push_back(b.label + ": " + std::to_string(n));
+    }
+    return lines;
+}
+
 } // namespace magical
