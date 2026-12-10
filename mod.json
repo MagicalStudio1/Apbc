@@ -1,0 +1,56 @@
+{
+  "geode": "v6.1.0",
+  "gd": {
+    "win": "*",
+    "android": "*",
+    "mac": "*",
+    "ios": "*"
+  },
+  "id": "magical.counter",
+  "name": "Magical Counter",
+  "version": "v1.0.0",
+  "developer": "You",
+  "description": "Record, import, analyze and watch macros frame-by-frame, with click frame statistics on screen.",
+  "tags": ["utility", "enhancements"],
+  "settings": {
+    "fps": {
+      "name": "Recording TPS",
+      "description": "Physical ticks per second used while recording (10 - 100000).",
+      "type": "int",
+      "default": 240,
+      "min": 10,
+      "max": 100000
+    },
+    "legacy-count-fps": {
+      "name": "Legacy Count at 60/120 TPS",
+      "description": "When recording at 60/120 TPS, count clicks by virtual tick (on) or real TPS (off). Requires TPS bypass.",
+      "type": "bool",
+      "default": false
+    },
+    "gd21-physics": {
+      "name": "GD 2.1 Physics",
+      "description": "Play macros from GD 2.1 bots (zBot, ReplayBot, TASBot) using their physics.",
+      "type": "bool",
+      "default": false
+    },
+    "markers": {
+      "name": "Click Markers",
+      "description": "Show circles marking click points.",
+      "type": "bool",
+      "default": true
+    },
+    "counters": {
+      "name": "Frame Counters",
+      "description": "Show frame count numbers on screen.",
+      "type": "bool",
+      "default": true
+    },
+    "hide-other-labels": {
+      "name": "Hide Other Labels",
+      "description": "Hide FPS, attempt and percent labels from other mods while the counter panel is visible.",
+      "type": "bool",
+      "default": false
+    }
+  },
+  "resources": {}
+}
