@@ -105,15 +105,27 @@ class $modify(MagicalCounterPlayLayer, PlayLayer) {
         }
     }
 
-    void pushButton(int button, bool isPush) {
-        GJBaseGameLayer::pushButton(button, isPush);
-        CounterSession::get().recordClick(isPush);
-    }
-
     void resetLevel() {
         PlayLayer::resetLevel();
         if (CounterSession::get().isRecording()) {
             CounterSession::get().startRecording();
         }
+    }
+};
+
+// Record presses and releases where the player object handles input.
+// PlayerButton / pushButton / releaseButton follow the Geode bindings for
+// the GD version this SDK targets.
+class $modify(MagicalCounterPlayerObject, PlayerObject) {
+    bool pushButton(PlayerButton button) {
+        auto result = PlayerObject::pushButton(button);
+        CounterSession::get().recordClick(true);
+        return result;
+    }
+
+    bool releaseButton(PlayerButton button) {
+        auto result = PlayerObject::releaseButton(button);
+        CounterSession::get().recordClick(false);
+        return result;
     }
 };
