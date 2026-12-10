@@ -3,6 +3,8 @@
 #include <Geode/modify/PlayerObject.hpp>
 
 #include "analysis.hpp"
+#include "popup.hpp"
+#include "session.hpp"
 
 using namespace geode::prelude;
 using namespace magical;
@@ -21,54 +23,6 @@ namespace settings {
     inline bool counters()        { return Mod::get()->getSettingValue<bool>("counters"); }
     inline bool hideOtherLabels() { return Mod::get()->getSettingValue<bool>("hide-other-labels"); }
 }
-
-// ---------------------------------------------------------------------------
-// Session state (lives while a level is open)
-// ---------------------------------------------------------------------------
-
-class CounterSession {
-public:
-    static CounterSession& get() {
-        static CounterSession s;
-        return s;
-    }
-
-    void startRecording() {
-        m_recording = true;
-        m_clicks.clear();
-        m_frame = 0;
-    }
-
-    void stopRecording() { m_recording = false; }
-    bool isRecording() const { return m_recording; }
-
-    void tick() {
-        if (m_recording) m_frame++;
-    }
-
-    void recordClick(bool pressed) {
-        if (!m_recording) return;
-        m_clicks.push_back({m_frame, pressed});
-    }
-
-    // Edit Clicks: remove a click by index.
-    bool removeClick(size_t idx) {
-        if (idx >= m_clicks.size()) return false;
-        m_clicks.erase(m_clicks.begin() + idx);
-        return true;
-    }
-
-    std::vector<ClickRecord>& clicks() { return m_clicks; }
-
-    AnalysisResult analyze(ScanMode s, AnalysisMode a) const {
-        return analyzeClicks(m_clicks, s, a);
-    }
-
-private:
-    bool m_recording = false;
-    int64_t m_frame = 0;
-    std::vector<ClickRecord> m_clicks;
-};
 
 // ---------------------------------------------------------------------------
 // Hook into PlayLayer to drive recording + on-screen counters
@@ -128,5 +82,43 @@ class $modify(MagicalCounterPlayerObject, PlayerObject) {
         auto result = PlayerObject::releaseButton(button);
         CounterSession::get().recordClick(false);
         return result;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Entry buttons: open the Magical Counter popup from the menu and pause screens
+// ---------------------------------------------------------------------------
+
+namespace {
+    void addOpenButton(CCNode* parent, CCObject* target, SEL_MenuHandler handler, CCPoint pos) {
+        auto item = CCMenuItemSpriteExtra::create(ButtonSprite::create("Counter"), target, handler);
+        auto menu = CCMenu::create();
+        menu->addChild(item);
+        menu->setPosition(pos);
+        parent->addChild(menu, 1000);
+    }
+}
+
+class $modify(MagicalCounterMenuLayer, MenuLayer) {
+    bool init() {
+        if (!MenuLayer::init()) return false;
+        addOpenButton(this, this, menu_selector(MagicalCounterMenuLayer::onOpenCounter), {60.f, 40.f});
+        return true;
+    }
+
+    void onOpenCounter(CCObject*) {
+        MagicalCounterPopup::create()->show();
+    }
+};
+
+class $modify(MagicalCounterPauseLayer, PauseLayer) {
+    void customSetup() {
+        PauseLayer::customSetup();
+        auto size = CCDirector::sharedDirector()->getWinSize();
+        addOpenButton(this, this, menu_selector(MagicalCounterPauseLayer::onOpenCounter), {size.width - 60.f, 40.f});
+    }
+
+    void onOpenCounter(CCObject*) {
+        MagicalCounterPopup::create()->show();
     }
 };
