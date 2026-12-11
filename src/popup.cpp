@@ -4,6 +4,7 @@
 #include <sstream>
 
 #include "analysis.hpp"
+#include "assets.hpp"
 #include "session.hpp"
 
 using namespace geode::prelude;
@@ -44,7 +45,7 @@ namespace {
         const char* texture, const char* caption, CCObject* target,
         SEL_MenuHandler handler, CCPoint pos, int tag = 0, float scale = 1.f
     ) {
-        auto spr = CCSprite::create(texture);
+        auto spr = magical::magicalSprite(texture);
         auto size = spr->getContentSize();
         auto text = CCLabelBMFont::create(caption, "bigFont.fnt");
         text->setScale(0.4f);
@@ -77,13 +78,13 @@ bool MagicalCounterPopup::init() {
     auto tabMenu = CCMenu::create();
     tabMenu->setPosition({0.f, 0.f});
     for (int i = 0; i < kTabCount; ++i) {
-        auto base = CCSprite::create("magical_tab_off.png");
-        auto on = CCSprite::create("magical_tab_on.png");
+        auto base = magical::magicalSprite("magical_tab_off.png");
+        auto on = magical::magicalSprite("magical_tab_on.png");
         on->setPosition({base->getContentSize().width / 2, base->getContentSize().height / 2});
         on->setVisible(i == 0);
         base->addChild(on, -1);
         const float th = base->getContentSize().height / 2;
-        auto icon = CCSprite::create(kTabIcons[i]);
+        auto icon = magical::magicalSprite(kTabIcons[i]);
         icon->setPosition({20.f, th});
         base->addChild(icon, 1);
         base->addChild(makeLabel(kTabNames[i], 0.5f, {36.f, th}, {0.f, 0.5f}), 1);
@@ -97,7 +98,7 @@ bool MagicalCounterPopup::init() {
     }
     m_mainLayer->addChild(tabMenu);
 
-    auto footer = CCSprite::create("magical_row.png");
+    auto footer = magical::magicalSprite("magical_row.png");
     footer->setAnchorPoint({0.f, 0.5f});
     footer->setPosition({40.f, 20.f});
     m_mainLayer->addChild(footer);
@@ -130,7 +131,7 @@ void MagicalCounterPopup::buildCounterPage(CCSize size) {
     auto buckets = makeBuckets();
     for (size_t i = 0; i < buckets.size(); ++i) {
         const float y = top - 112.f - i * 15.f;
-        auto row = CCSprite::create("magical_row.png");
+        auto row = magical::magicalSprite("magical_row.png");
         row->setScaleX(0.5f);
         row->setAnchorPoint({0.f, 0.5f});
         row->setPosition({25.f, y});
@@ -203,15 +204,15 @@ void MagicalCounterPopup::buildHudPage(CCSize size) {
     for (int i = 0; i < kHudCount; ++i) {
         const float y = top - 110.f - i * 38.f;
 
-        auto row = CCSprite::create("magical_row.png");
+        auto row = magical::magicalSprite("magical_row.png");
         row->setAnchorPoint({0.f, 0.5f});
         row->setPosition({40.f, y});
         page->addChild(row);
 
         page->addChild(makeLabel(kHudNames[i], 0.6f, {60.f, y}));
 
-        auto off = CCSprite::create("magical_toggle_off.png");
-        auto on = CCSprite::create("magical_toggle_on.png");
+        auto off = magical::magicalSprite("magical_toggle_off.png");
+        auto on = magical::magicalSprite("magical_toggle_on.png");
         on->setPosition({off->getContentSize().width / 2, off->getContentSize().height / 2});
         off->addChild(on);
         m_hudOn[i] = on;
@@ -256,7 +257,7 @@ void MagicalCounterPopup::buildEditPage(CCSize size) {
 
     for (int slot = 0; slot < kEditRows; ++slot) {
         const float y = top - 125.f - slot * 26.f;
-        auto row = CCSprite::create("magical_row.png");
+        auto row = magical::magicalSprite("magical_row.png");
         row->setAnchorPoint({0.f, 0.5f});
         row->setPosition({25.f, y});
         m_editPage->addChild(row);

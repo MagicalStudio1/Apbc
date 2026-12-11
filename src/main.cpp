@@ -5,6 +5,7 @@
 #include <Geode/modify/PauseLayer.hpp>
 
 #include "analysis.hpp"
+#include "assets.hpp"
 #include "popup.hpp"
 #include "session.hpp"
 
@@ -68,8 +69,12 @@ class $modify(MagicalCounterPlayLayer, PlayLayer) {
             if (session.isWatching()) {
                 m_fields->counterLabel->setString(fmt::format("Watch frame: {}", session.watchFrame()).c_str());
             } else {
-                auto res = session.analyze(ScanMode::Classic, AnalysisMode::Balanced, settings::legacyCountFps());
-                m_fields->counterLabel->setString(fmt::format("Clicks: {}", res.clickFrames.size()).c_str());
+                if (session.isRecording()) {
+                    m_fields->counterLabel->setString(fmt::format("REC  Clicks: {}", session.clicks().size()).c_str());
+                } else {
+                    auto res = session.analyze(ScanMode::Classic, AnalysisMode::Balanced, settings::legacyCountFps());
+                    m_fields->counterLabel->setString(fmt::format("Clicks: {}", res.clickFrames.size()).c_str());
+                }
             }
         }
     }
@@ -111,7 +116,7 @@ class $modify(MagicalCounterPlayerObject, PlayerObject) {
 
 namespace {
     void addOpenButton(CCNode* parent, CCObject* target, SEL_MenuHandler handler, CCPoint pos) {
-        auto item = CCMenuItemSpriteExtra::create(CCSprite::create("magical_open.png"), target, handler);
+        auto item = CCMenuItemSpriteExtra::create(magical::magicalSprite("magical_open.png"), target, handler);
         item->setScale(0.9f);
         auto menu = CCMenu::create();
         menu->addChild(item);
