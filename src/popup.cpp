@@ -12,6 +12,9 @@ using namespace magical;
 namespace {
     constexpr int kTabCount = 4;
     const char* const kTabNames[kTabCount] = {"Counter", "Macro", "HUD", "Settings"};
+    const char* const kTabIcons[kTabCount] = {
+        "magical_icon_counter.png", "magical_icon_macro.png", "magical_icon_hud.png", "magical_icon_settings.png"
+    };
 
     constexpr int kScanCount = 2;
     const char* const kScanNames[kScanCount] = {"Classic", "Fast"};
@@ -43,7 +46,10 @@ namespace {
     ) {
         auto spr = CCSprite::create(texture);
         auto size = spr->getContentSize();
-        spr->addChild(makeLabel(caption, 0.6f, {size.width / 2, size.height / 2}, {0.5f, 0.5f}));
+        auto text = CCLabelBMFont::create(caption, "bigFont.fnt");
+        text->setScale(0.4f);
+        text->setPosition({size.width / 2, size.height / 2});
+        spr->addChild(text);
         auto item = CCMenuItemSpriteExtra::create(spr, target, handler);
         item->setPosition(pos);
         item->setTag(tag);
@@ -76,8 +82,11 @@ bool MagicalCounterPopup::init() {
         on->setPosition({base->getContentSize().width / 2, base->getContentSize().height / 2});
         on->setVisible(i == 0);
         base->addChild(on, -1);
-        base->addChild(makeLabel(kTabNames[i], 0.55f,
-            {base->getContentSize().width / 2, base->getContentSize().height / 2}, {0.5f, 0.5f}), 1);
+        const float th = base->getContentSize().height / 2;
+        auto icon = CCSprite::create(kTabIcons[i]);
+        icon->setPosition({20.f, th});
+        base->addChild(icon, 1);
+        base->addChild(makeLabel(kTabNames[i], 0.5f, {36.f, th}, {0.f, 0.5f}), 1);
         m_tabOn[i] = on;
 
         auto item = CCMenuItemSpriteExtra::create(base, this, menu_selector(MagicalCounterPopup::onTab));
@@ -87,6 +96,11 @@ bool MagicalCounterPopup::init() {
         tabMenu->addChild(item);
     }
     m_mainLayer->addChild(tabMenu);
+
+    auto footer = CCSprite::create("magical_row.png");
+    footer->setAnchorPoint({0.f, 0.5f});
+    footer->setPosition({40.f, 20.f});
+    m_mainLayer->addChild(footer);
 
     for (int i = 0; i < kPageCount; ++i) {
         m_pages[i] = CCNode::create();
@@ -115,7 +129,7 @@ void MagicalCounterPopup::buildCounterPage(CCSize size) {
     page->addChild(makeLabel("Counts", 0.6f, {30.f, top - 95.f}));
     auto buckets = makeBuckets();
     for (size_t i = 0; i < buckets.size(); ++i) {
-        const float y = top - 115.f - i * 17.f;
+        const float y = top - 112.f - i * 15.f;
         auto row = CCSprite::create("magical_row.png");
         row->setScaleX(0.5f);
         row->setAnchorPoint({0.f, 0.5f});
@@ -153,7 +167,7 @@ void MagicalCounterPopup::buildCounterPage(CCSize size) {
     menu->addChild(makeImageButton("magical_btn.png", ">", this,
         menu_selector(MagicalCounterPopup::onAnalysisArrow), {425.f, top - 230.f}, 1, 0.45f));
 
-    m_counterStatus = makeLabel("", 0.5f, {230.f, 40.f});
+    m_counterStatus = makeLabel("", 0.45f, {52.f, 20.f});
     page->addChild(m_counterStatus);
 }
 
@@ -172,10 +186,10 @@ void MagicalCounterPopup::buildMacroPage(CCSize size) {
     menu->addChild(makeImageButton("magical_btn.png", "Export", this,
         menu_selector(MagicalCounterPopup::onExport), {350.f, top - 120.f}, 0, 0.85f));
 
-    m_recordStatus = makeLabel("", 0.55f, {40.f, top - 180.f});
+    m_recordStatus = makeLabel("", 0.5f, {52.f, 20.f});
     page->addChild(m_recordStatus);
-    page->addChild(makeLabel(std::string("Macro file: ") + kMacroFile + " (in the mod save folder)",
-        0.45f, {40.f, top - 210.f}));
+    page->addChild(makeLabel(std::string("File: ") + kMacroFile + " (mod save folder)",
+        0.42f, {52.f, top - 210.f}));
 }
 
 void MagicalCounterPopup::buildHudPage(CCSize size) {
