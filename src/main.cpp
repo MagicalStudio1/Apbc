@@ -93,7 +93,8 @@ class $modify(MagicalCounterPlayerObject, PlayerObject) {
 
 namespace {
     void addOpenButton(CCNode* parent, CCObject* target, SEL_MenuHandler handler, CCPoint pos) {
-        auto item = CCMenuItemSpriteExtra::create(ButtonSprite::create("Counter"), target, handler);
+        auto item = CCMenuItemSpriteExtra::create(CCSprite::create("magical_open.png"), target, handler);
+        item->setScale(0.9f);
         auto menu = CCMenu::create();
         menu->addChild(item);
         menu->setPosition(pos);

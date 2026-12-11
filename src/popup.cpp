@@ -28,11 +28,16 @@ namespace {
         return label;
     }
 
-    CCMenuItemSpriteExtra* makeButton(
-        const char* caption, CCObject* target, SEL_MenuHandler handler,
-        CCPoint pos, int tag = 0, float scale = 0.75f
+    // Button drawn from a sprite; the caption is a child of the sprite so the
+    // menu item gets the sprite's size and stays clickable.
+    CCMenuItemSpriteExtra* makeImageButton(
+        const char* texture, const char* caption, CCObject* target,
+        SEL_MenuHandler handler, CCPoint pos, int tag = 0, float scale = 1.f
     ) {
-        auto item = CCMenuItemSpriteExtra::create(ButtonSprite::create(caption), target, handler);
+        auto spr = CCSprite::create(texture);
+        auto size = spr->getContentSize();
+        spr->addChild(makeLabel(caption, 0.6f, {size.width / 2, size.height / 2}, {0.5f, 0.5f}));
+        auto item = CCMenuItemSpriteExtra::create(spr, target, handler);
         item->setPosition(pos);
         item->setTag(tag);
         item->setScale(scale);
@@ -51,19 +56,29 @@ MagicalCounterPopup* MagicalCounterPopup::create() {
 }
 
 bool MagicalCounterPopup::init() {
-    if (!Popup::init(480.f, 300.f)) return false;
+    if (!Popup::init(480.f, 300.f, "magical_panel.png", CCRect{20.f, 20.f, 56.f, 56.f})) return false;
     this->setTitle("Magical Counter");
 
     auto size = m_mainLayer->getContentSize();
 
-    // Tab column across the top.
+    // Tab row across the top. Each tab has an "on" overlay shown when active.
     auto tabMenu = CCMenu::create();
     tabMenu->setPosition({0.f, 0.f});
     for (int i = 0; i < kTabCount; ++i) {
-        tabMenu->addChild(makeButton(
-            kTabNames[i], this, menu_selector(MagicalCounterPopup::onTab),
-            {98.f + i * 95.f, size.height - 60.f}, i, 0.7f
-        ));
+        auto base = CCSprite::create("magical_tab_off.png");
+        auto on = CCSprite::create("magical_tab_on.png");
+        on->setPosition({base->getContentSize().width / 2, base->getContentSize().height / 2});
+        on->setVisible(i == 0);
+        base->addChild(on, -1);
+        base->addChild(makeLabel(kTabNames[i], 0.55f,
+            {base->getContentSize().width / 2, base->getContentSize().height / 2}, {0.5f, 0.5f}), 1);
+        m_tabOn[i] = on;
+
+        auto item = CCMenuItemSpriteExtra::create(base, this, menu_selector(MagicalCounterPopup::onTab));
+        item->setTag(i);
+        item->setScale(0.8f);
+        item->setPosition({90.f + i * 100.f, size.height - 58.f});
+        tabMenu->addChild(item);
     }
     m_mainLayer->addChild(tabMenu);
 
@@ -86,35 +101,50 @@ void MagicalCounterPopup::buildCounterPage(CCSize size) {
     auto menu = CCMenu::create();
     menu->setPosition({0.f, 0.f});
     page->addChild(menu);
+    m_menus[0] = menu;
 
     const float top = size.height;
 
     page->addChild(makeLabel("Counts", 0.6f, {30.f, top - 95.f}));
-    for (size_t i = 0; i < makeBuckets().size(); ++i) {
-        const auto bucket = makeBuckets()[i];
+    auto buckets = makeBuckets();
+    for (size_t i = 0; i < buckets.size(); ++i) {
         const float y = top - 115.f - i * 17.f;
-        page->addChild(makeLabel(bucket.label, 0.5f, {30.f, y}));
+        auto row = CCSprite::create("magical_row.png");
+        row->setScaleX(0.5f);
+        row->setAnchorPoint({0.f, 0.5f});
+        row->setPosition({25.f, y});
+        row->setOpacity(160);
+        page->addChild(row);
+        page->addChild(makeLabel(buckets[i].label, 0.5f, {30.f, y}));
         auto value = makeLabel("0", 0.5f, {140.f, y});
         page->addChild(value);
         m_bucketValues.push_back(value);
     }
 
-    menu->addChild(makeButton("Analyze", this, menu_selector(MagicalCounterPopup::onAnalyze), {345.f, top - 100.f}, 0, 0.85f));
-    menu->addChild(makeButton("Watch", this, menu_selector(MagicalCounterPopup::onWatch), {250.f, top - 150.f}));
-    menu->addChild(makeButton("Edit", this, menu_selector(MagicalCounterPopup::onEdit), {345.f, top - 150.f}));
-    menu->addChild(makeButton("Counts", this, menu_selector(MagicalCounterPopup::onAnalyze), {440.f, top - 150.f}));
+    menu->addChild(makeImageButton("magical_btn.png", "Analyze", this,
+        menu_selector(MagicalCounterPopup::onAnalyze), {345.f, top - 100.f}, 0, 0.85f));
+    menu->addChild(makeImageButton("magical_btn.png", "Watch", this,
+        menu_selector(MagicalCounterPopup::onWatch), {250.f, top - 150.f}, 0, 0.65f));
+    menu->addChild(makeImageButton("magical_btn.png", "Edit", this,
+        menu_selector(MagicalCounterPopup::onEdit), {345.f, top - 150.f}, 0, 0.65f));
+    menu->addChild(makeImageButton("magical_btn.png", "Counts", this,
+        menu_selector(MagicalCounterPopup::onAnalyze), {440.f, top - 150.f}, 0, 0.65f));
 
     page->addChild(makeLabel("Scan", 0.6f, {230.f, top - 200.f}));
-    menu->addChild(makeButton("<", this, menu_selector(MagicalCounterPopup::onScanArrow), {315.f, top - 200.f}, 0, 0.6f));
+    menu->addChild(makeImageButton("magical_btn.png", "<", this,
+        menu_selector(MagicalCounterPopup::onScanArrow), {315.f, top - 200.f}, 0, 0.45f));
     m_scanLabel = makeLabel(kScanNames[0], 0.6f, {370.f, top - 200.f}, {0.5f, 0.5f});
     page->addChild(m_scanLabel);
-    menu->addChild(makeButton(">", this, menu_selector(MagicalCounterPopup::onScanArrow), {425.f, top - 200.f}, 1, 0.6f));
+    menu->addChild(makeImageButton("magical_btn.png", ">", this,
+        menu_selector(MagicalCounterPopup::onScanArrow), {425.f, top - 200.f}, 1, 0.45f));
 
     page->addChild(makeLabel("Analysis", 0.6f, {230.f, top - 230.f}));
-    menu->addChild(makeButton("<", this, menu_selector(MagicalCounterPopup::onAnalysisArrow), {315.f, top - 230.f}, 0, 0.6f));
+    menu->addChild(makeImageButton("magical_btn.png", "<", this,
+        menu_selector(MagicalCounterPopup::onAnalysisArrow), {315.f, top - 230.f}, 0, 0.45f));
     m_analysisLabel = makeLabel(kAnalysisNames[0], 0.6f, {370.f, top - 230.f}, {0.5f, 0.5f});
     page->addChild(m_analysisLabel);
-    menu->addChild(makeButton(">", this, menu_selector(MagicalCounterPopup::onAnalysisArrow), {425.f, top - 230.f}, 1, 0.6f));
+    menu->addChild(makeImageButton("magical_btn.png", ">", this,
+        menu_selector(MagicalCounterPopup::onAnalysisArrow), {425.f, top - 230.f}, 1, 0.45f));
 
     m_counterStatus = makeLabel("", 0.5f, {230.f, 40.f});
     page->addChild(m_counterStatus);
@@ -125,11 +155,15 @@ void MagicalCounterPopup::buildMacroPage(CCSize size) {
     auto menu = CCMenu::create();
     menu->setPosition({0.f, 0.f});
     page->addChild(menu);
+    m_menus[1] = menu;
 
     const float top = size.height;
-    menu->addChild(makeButton("Record", this, menu_selector(MagicalCounterPopup::onRecord), {130.f, top - 120.f}, 0, 0.8f));
-    menu->addChild(makeButton("Import", this, menu_selector(MagicalCounterPopup::onImportExport), {240.f, top - 120.f}, 0, 0.8f));
-    menu->addChild(makeButton("Export", this, menu_selector(MagicalCounterPopup::onImportExport), {350.f, top - 120.f}, 1, 0.8f));
+    menu->addChild(makeImageButton("magical_btn.png", "Record", this,
+        menu_selector(MagicalCounterPopup::onRecord), {130.f, top - 120.f}, 0, 0.85f));
+    menu->addChild(makeImageButton("magical_btn.png", "Import", this,
+        menu_selector(MagicalCounterPopup::onImportExport), {240.f, top - 120.f}, 0, 0.85f));
+    menu->addChild(makeImageButton("magical_btn.png", "Export", this,
+        menu_selector(MagicalCounterPopup::onImportExport), {350.f, top - 120.f}, 1, 0.85f));
 
     m_recordStatus = makeLabel("", 0.6f, {40.f, top - 180.f});
     page->addChild(m_recordStatus);
@@ -140,15 +174,30 @@ void MagicalCounterPopup::buildHudPage(CCSize size) {
     auto menu = CCMenu::create();
     menu->setPosition({0.f, 0.f});
     page->addChild(menu);
+    m_menus[2] = menu;
 
     const float top = size.height;
     for (int i = 0; i < kHudCount; ++i) {
         const float y = top - 120.f - i * 40.f;
+
+        auto row = CCSprite::create("magical_row.png");
+        row->setAnchorPoint({0.f, 0.5f});
+        row->setPosition({40.f, y});
+        page->addChild(row);
+
         page->addChild(makeLabel(kHudNames[i], 0.6f, {60.f, y}));
-        auto value = makeLabel("", 0.6f, {330.f, y});
-        page->addChild(value);
-        m_hudValues.push_back(value);
-        menu->addChild(makeButton("Toggle", this, menu_selector(MagicalCounterPopup::onToggleSetting), {420.f, y}, i, 0.7f));
+
+        // Toggle: off image as the button, on image overlaid when enabled.
+        auto off = CCSprite::create("magical_toggle_off.png");
+        auto on = CCSprite::create("magical_toggle_on.png");
+        on->setPosition({off->getContentSize().width / 2, off->getContentSize().height / 2});
+        off->addChild(on);
+        m_hudOn[i] = on;
+
+        auto item = CCMenuItemSpriteExtra::create(off, this, menu_selector(MagicalCounterPopup::onToggleSetting));
+        item->setTag(i);
+        item->setPosition({420.f, y});
+        menu->addChild(item);
     }
 }
 
@@ -161,6 +210,10 @@ void MagicalCounterPopup::buildSettingsPage(CCSize size) {
 void MagicalCounterPopup::showTab(int index) {
     for (int i = 0; i < kPageCount; ++i) {
         m_pages[i]->setVisible(i == index);
+        m_menus[i]->setEnabled(i == index);  // hidden pages must not catch taps
+    }
+    for (int i = 0; i < kTabCount; ++i) {
+        m_tabOn[i]->setVisible(i == index);
     }
     switch (index) {
         case 0: refreshCounts(); break;
@@ -205,9 +258,9 @@ void MagicalCounterPopup::refreshRecord() {
 }
 
 void MagicalCounterPopup::refreshHud() {
-    for (int i = 0; i < kHudCount && i < static_cast<int>(m_hudValues.size()); ++i) {
+    for (int i = 0; i < kHudCount; ++i) {
         bool on = Mod::get()->getSettingValue<bool>(kHudKeys[i]);
-        m_hudValues[i]->setString(on ? "ON" : "OFF");
+        m_hudOn[i]->setVisible(on);
     }
 }
 

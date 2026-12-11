@@ -8,7 +8,8 @@
 
 using namespace cocos2d;
 
-// Magical Counter panel: tabs Counter / Macro / HUD / Settings.
+// Magical Counter panel: tabs Counter / Macro / HUD / Settings, drawn with the
+// sprites in resources/magical_*.png.
 class MagicalCounterPopup : public geode::Popup {
 public:
     static MagicalCounterPopup* create();
@@ -42,6 +43,10 @@ private:
     magical::AnalysisMode currentAnalysis() const;
 
     CCNode* m_pages[kPageCount] = {};
+    CCMenu* m_menus[kPageCount] = {};
+    CCSprite* m_tabOn[4] = {};
+    CCSprite* m_hudOn[3] = {};
+
     int m_scanIdx = 0;
     int m_analysisIdx = 0;
     magical::AnalysisResult m_result;
@@ -51,6 +56,5 @@ private:
     CCLabelBMFont* m_analysisLabel = nullptr;
     CCLabelBMFont* m_counterStatus = nullptr;
     CCLabelBMFont* m_recordStatus = nullptr;
-    std::vector<CCLabelBMFont*> m_hudValues;
     CCLabelBMFont* m_settingsLabel = nullptr;
 };
