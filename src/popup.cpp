@@ -225,6 +225,10 @@ void MagicalCounterPopup::buildHudPage(CCSize size) {
 
 void MagicalCounterPopup::buildSettingsPage(CCSize size) {
     auto page = m_pages[3];
+    auto menu = CCMenu::create();  // every page needs a menu; showTab() toggles it
+    menu->setPosition({0.f, 0.f});
+    page->addChild(menu);
+    m_menus[3] = menu;
     m_settingsLabel = makeLabel("", 0.55f, {40.f, size.height - 120.f}, {0.f, 1.f});
     page->addChild(m_settingsLabel);
 }
@@ -276,7 +280,7 @@ void MagicalCounterPopup::showTab(int index) {
     m_editMenu->setEnabled(false);
     for (int i = 0; i < kPageCount; ++i) {
         m_pages[i]->setVisible(i == index);
-        m_menus[i]->setEnabled(i == index);  // hidden pages must not catch taps
+        if (m_menus[i]) m_menus[i]->setEnabled(i == index);  // hidden pages must not catch taps
     }
     for (int i = 0; i < kTabCount; ++i) {
         m_tabOn[i]->setVisible(i == index);
@@ -292,7 +296,7 @@ void MagicalCounterPopup::showTab(int index) {
 void MagicalCounterPopup::showEdit() {
     for (int i = 0; i < kPageCount; ++i) {
         m_pages[i]->setVisible(false);
-        m_menus[i]->setEnabled(false);
+        if (m_menus[i]) m_menus[i]->setEnabled(false);
     }
     m_editPage->setVisible(true);
     m_editMenu->setEnabled(true);
