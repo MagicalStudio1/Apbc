@@ -2,17 +2,53 @@
 
 #include <Geode/Geode.hpp>
 
-// Popup opened from the menu or pause screen. Layout follows the GDH-style
-// panel: a tab column on the left and content on the right.
+#include <vector>
+
+#include "analysis.hpp"
+
+// Magical Counter panel: tabs Counter / Macro / HUD / Settings.
 class MagicalCounterPopup : public geode::Popup {
 public:
     static MagicalCounterPopup* create();
     bool init();
-    void onTab(cocos2d::CCObject* sender);
 
 private:
-    void showTab(int index);
+    static constexpr int kPageCount = 4;
 
-    cocos2d::CCLabelBMFont* m_content = nullptr;
-    int m_tab = 0;
+    void buildCounterPage(CCSize size);
+    void buildMacroPage(CCSize size);
+    void buildHudPage(CCSize size);
+    void buildSettingsPage(CCSize size);
+
+    void showTab(int index);
+    void refreshCounts();
+    void refreshRecord();
+    void refreshHud();
+    void refreshSettings();
+
+    void onTab(CCObject*);
+    void onAnalyze(CCObject*);
+    void onScanArrow(CCObject*);
+    void onAnalysisArrow(CCObject*);
+    void onWatch(CCObject*);
+    void onEdit(CCObject*);
+    void onRecord(CCObject*);
+    void onImportExport(CCObject*);
+    void onToggleSetting(CCObject*);
+
+    magical::ScanMode currentScan() const;
+    magical::AnalysisMode currentAnalysis() const;
+
+    CCNode* m_pages[kPageCount] = {};
+    int m_scanIdx = 0;
+    int m_analysisIdx = 0;
+    magical::AnalysisResult m_result;
+
+    std::vector<CCLabelBMFont*> m_bucketValues;
+    CCLabelBMFont* m_scanLabel = nullptr;
+    CCLabelBMFont* m_analysisLabel = nullptr;
+    CCLabelBMFont* m_counterStatus = nullptr;
+    CCLabelBMFont* m_recordStatus = nullptr;
+    std::vector<CCLabelBMFont*> m_hudValues;
+    CCLabelBMFont* m_settingsLabel = nullptr;
 };
