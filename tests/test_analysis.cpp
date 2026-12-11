@@ -105,6 +105,35 @@ static void testFormatCountsOrderAndZeros() {
     CHECK(lines.back() == "25+: 0");
 }
 
+static void testLegacyScaling() {
+    std::vector<ClickRecord> c = {{0, true}, {60, true}};
+    auto v60 = toVirtualTicks(c, 60);   // factor 4
+    CHECK(v60[1].frame == 240);
+    auto v120 = toVirtualTicks(c, 120); // factor 2
+    CHECK(v120[1].frame == 120);
+    auto v240 = toVirtualTicks(c, 240); // no change
+    CHECK(v240[1].frame == 60);
+}
+
+static void testJsonRoundTrip() {
+    std::vector<ClickRecord> c = {{3, true, 1.5f, 2.0f}, {9, false, 0.f, 0.f}};
+    auto text = serializeClicks(c, 240);
+    std::vector<ClickRecord> back;
+    int64_t tps = 0;
+    CHECK(parseClicks(text, back, tps));
+    CHECK(tps == 240);
+    CHECK(back.size() == 2);
+    CHECK(back[0].frame == 3 && back[0].pressed && back[0].x == 1.5f && back[0].y == 2.0f);
+    CHECK(back[1].frame == 9 && !back[1].pressed);
+}
+
+static void testJsonRejectsForeignText() {
+    std::vector<ClickRecord> back;
+    int64_t tps = 0;
+    CHECK(!parseClicks("{\"hello\":1}", back, tps));
+    CHECK(!parseClicks("not json at all", back, tps));
+}
+
 int main() {
     testScanIgnoresReleases();
     testFastDropsSameFrame();
@@ -117,6 +146,9 @@ int main() {
     testRemoveAt();
     testShiftResortsAndClamps();
     testFormatCountsOrderAndZeros();
+    testLegacyScaling();
+    testJsonRoundTrip();
+    testJsonRejectsForeignText();
 
     if (failures == 0) {
         std::printf("All tests passed.\n");

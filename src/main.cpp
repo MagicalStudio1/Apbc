@@ -11,24 +11,17 @@
 using namespace geode::prelude;
 using namespace magical;
 
-// ---------------------------------------------------------------------------
-// Settings helpers
-// ---------------------------------------------------------------------------
-
 namespace settings {
     inline int64_t recordingTPS() {
         return clampRecordingTPS(Mod::get()->getSettingValue<int64_t>("fps"));
     }
     inline bool legacyCountFps()  { return Mod::get()->getSettingValue<bool>("legacy-count-fps"); }
-    inline bool gd21Physics()     { return Mod::get()->getSettingValue<bool>("gd21-physics"); }
     inline bool markers()         { return Mod::get()->getSettingValue<bool>("markers"); }
     inline bool counters()        { return Mod::get()->getSettingValue<bool>("counters"); }
-    inline bool hideOtherLabels() { return Mod::get()->getSettingValue<bool>("hide-other-labels"); }
 }
 
-// ---------------------------------------------------------------------------
-// Hook into PlayLayer to drive recording + on-screen counters
-// ---------------------------------------------------------------------------
+// Dots drawn at each recorded click position (only while recording).
+static CCDrawNode* g_markers = nullptr;
 
 class $modify(MagicalCounterPlayLayer, PlayLayer) {
     struct Fields {
@@ -37,6 +30,13 @@ class $modify(MagicalCounterPlayLayer, PlayLayer) {
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
+
+        g_markers = nullptr;
+        if (settings::markers() && m_objectLayer) {
+            auto node = CCDrawNode::create();
+            m_objectLayer->addChild(node, 1000);
+            g_markers = node;
+        }
 
         if (settings::counters()) {
             auto label = CCLabelBMFont::create("0", "bigFont.fnt");
@@ -54,42 +54,60 @@ class $modify(MagicalCounterPlayLayer, PlayLayer) {
         auto& session = CounterSession::get();
         session.tick();
 
+        if (session.isWatching() && m_player1) {
+            for (auto const& c : session.advanceWatch()) {
+                if (c.pressed) {
+                    m_player1->pushButton(PlayerButton::Jump);
+                } else {
+                    m_player1->releaseButton(PlayerButton::Jump);
+                }
+            }
+        }
+
         if (m_fields->counterLabel) {
-            auto res = session.analyze(ScanMode::Classic, AnalysisMode::Balanced);
-            m_fields->counterLabel->setString(
-                fmt::format("Clicks: {}", res.clickFrames.size()).c_str()
-            );
+            if (session.isWatching()) {
+                m_fields->counterLabel->setString(fmt::format("Watch frame: {}", session.watchFrame()).c_str());
+            } else {
+                auto res = session.analyze(ScanMode::Classic, AnalysisMode::Balanced, settings::legacyCountFps());
+                m_fields->counterLabel->setString(fmt::format("Clicks: {}", res.clickFrames.size()).c_str());
+            }
         }
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
-        if (CounterSession::get().isRecording()) {
-            CounterSession::get().startRecording();
+        if (g_markers) g_markers->clear();
+        auto& session = CounterSession::get();
+        if (session.isRecording()) {
+            session.startRecording(settings::recordingTPS());
         }
+        session.restartWatch();
     }
 };
 
-// Record presses and releases where the player object handles input.
-// PlayerButton / pushButton / releaseButton follow the Geode bindings for
-// the GD version this SDK targets.
+// Record presses and releases, with the player position for markers.
 class $modify(MagicalCounterPlayerObject, PlayerObject) {
     bool pushButton(PlayerButton button) {
         auto result = PlayerObject::pushButton(button);
-        CounterSession::get().recordClick(true);
+        auto& session = CounterSession::get();
+        if (session.isRecording()) {
+            float x = this->getPositionX();
+            float y = this->getPositionY();
+            session.recordClick(true, x, y);
+            if (g_markers) g_markers->drawDot({x, y}, 4.f, cocos2d::ccColor4F{1.f, 0.8f, 0.2f, 1.f});
+        }
         return result;
     }
 
     bool releaseButton(PlayerButton button) {
         auto result = PlayerObject::releaseButton(button);
-        CounterSession::get().recordClick(false);
+        auto& session = CounterSession::get();
+        if (session.isRecording()) {
+            session.recordClick(false, this->getPositionX(), this->getPositionY());
+        }
         return result;
     }
 };
-
-// ---------------------------------------------------------------------------
-// Entry buttons: open the Magical Counter popup from the menu and pause screens
-// ---------------------------------------------------------------------------
 
 namespace {
     void addOpenButton(CCNode* parent, CCObject* target, SEL_MenuHandler handler, CCPoint pos) {

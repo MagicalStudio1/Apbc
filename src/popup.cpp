@@ -1,5 +1,8 @@
 #include "popup.hpp"
 
+#include <fstream>
+#include <sstream>
+
 #include "analysis.hpp"
 #include "session.hpp"
 
@@ -16,9 +19,13 @@ namespace {
     constexpr int kAnalysisCount = 3;
     const char* const kAnalysisNames[kAnalysisCount] = {"Balanced", "Precise", "Loose"};
 
-    constexpr int kHudCount = 3;
-    const char* const kHudKeys[kHudCount] = {"counters", "markers", "hide-other-labels"};
-    const char* const kHudNames[kHudCount] = {"Frame counters", "Click markers", "Hide other labels"};
+    constexpr int kHudCount = 4;
+    const char* const kHudKeys[kHudCount] = {"counters", "markers", "hide-other-labels", "legacy-count-fps"};
+    const char* const kHudNames[kHudCount] = {
+        "Frame counters", "Click markers", "Hide other labels", "Legacy count (60/120 TPS)"
+    };
+
+    constexpr const char* kMacroFile = "macro.json";
 
     CCLabelBMFont* makeLabel(const std::string& text, float scale, CCPoint pos, CCPoint anchor = {0.f, 0.5f}) {
         auto label = CCLabelBMFont::create(text.c_str(), "chatFont.fnt");
@@ -61,7 +68,6 @@ bool MagicalCounterPopup::init() {
 
     auto size = m_mainLayer->getContentSize();
 
-    // Tab row across the top. Each tab has an "on" overlay shown when active.
     auto tabMenu = CCMenu::create();
     tabMenu->setPosition({0.f, 0.f});
     for (int i = 0; i < kTabCount; ++i) {
@@ -91,6 +97,7 @@ bool MagicalCounterPopup::init() {
     buildMacroPage(size);
     buildHudPage(size);
     buildSettingsPage(size);
+    buildEditPage(size);
 
     showTab(0);
     return true;
@@ -161,12 +168,14 @@ void MagicalCounterPopup::buildMacroPage(CCSize size) {
     menu->addChild(makeImageButton("magical_btn.png", "Record", this,
         menu_selector(MagicalCounterPopup::onRecord), {130.f, top - 120.f}, 0, 0.85f));
     menu->addChild(makeImageButton("magical_btn.png", "Import", this,
-        menu_selector(MagicalCounterPopup::onImportExport), {240.f, top - 120.f}, 0, 0.85f));
+        menu_selector(MagicalCounterPopup::onImport), {240.f, top - 120.f}, 0, 0.85f));
     menu->addChild(makeImageButton("magical_btn.png", "Export", this,
-        menu_selector(MagicalCounterPopup::onImportExport), {350.f, top - 120.f}, 1, 0.85f));
+        menu_selector(MagicalCounterPopup::onExport), {350.f, top - 120.f}, 0, 0.85f));
 
-    m_recordStatus = makeLabel("", 0.6f, {40.f, top - 180.f});
+    m_recordStatus = makeLabel("", 0.55f, {40.f, top - 180.f});
     page->addChild(m_recordStatus);
+    page->addChild(makeLabel(std::string("Macro file: ") + kMacroFile + " (in the mod save folder)",
+        0.45f, {40.f, top - 210.f}));
 }
 
 void MagicalCounterPopup::buildHudPage(CCSize size) {
@@ -178,7 +187,7 @@ void MagicalCounterPopup::buildHudPage(CCSize size) {
 
     const float top = size.height;
     for (int i = 0; i < kHudCount; ++i) {
-        const float y = top - 120.f - i * 40.f;
+        const float y = top - 110.f - i * 38.f;
 
         auto row = CCSprite::create("magical_row.png");
         row->setAnchorPoint({0.f, 0.5f});
@@ -187,7 +196,6 @@ void MagicalCounterPopup::buildHudPage(CCSize size) {
 
         page->addChild(makeLabel(kHudNames[i], 0.6f, {60.f, y}));
 
-        // Toggle: off image as the button, on image overlaid when enabled.
         auto off = CCSprite::create("magical_toggle_off.png");
         auto on = CCSprite::create("magical_toggle_on.png");
         on->setPosition({off->getContentSize().width / 2, off->getContentSize().height / 2});
@@ -207,7 +215,51 @@ void MagicalCounterPopup::buildSettingsPage(CCSize size) {
     page->addChild(m_settingsLabel);
 }
 
+void MagicalCounterPopup::buildEditPage(CCSize size) {
+    m_editPage = CCNode::create();
+    m_mainLayer->addChild(m_editPage);
+    m_editPage->setVisible(false);
+
+    m_editMenu = CCMenu::create();
+    m_editMenu->setPosition({0.f, 0.f});
+    m_editMenu->setEnabled(false);
+    m_editPage->addChild(m_editMenu);
+
+    const float top = size.height;
+    m_editHeader = makeLabel("Edit Clicks", 0.6f, {30.f, top - 95.f});
+    m_editPage->addChild(m_editHeader);
+
+    m_editMenu->addChild(makeImageButton("magical_btn.png", "<", this,
+        menu_selector(MagicalCounterPopup::onEditPage), {330.f, top - 95.f}, 0, 0.45f));
+    m_editMenu->addChild(makeImageButton("magical_btn.png", ">", this,
+        menu_selector(MagicalCounterPopup::onEditPage), {380.f, top - 95.f}, 1, 0.45f));
+    m_editMenu->addChild(makeImageButton("magical_btn.png", "Back", this,
+        menu_selector(MagicalCounterPopup::onEditBack), {440.f, top - 95.f}, 0, 0.5f));
+
+    for (int slot = 0; slot < kEditRows; ++slot) {
+        const float y = top - 125.f - slot * 26.f;
+        auto row = CCSprite::create("magical_row.png");
+        row->setAnchorPoint({0.f, 0.5f});
+        row->setPosition({25.f, y});
+        m_editPage->addChild(row);
+
+        auto label = makeLabel("", 0.5f, {35.f, y});
+        m_editPage->addChild(label);
+        m_editLabels.push_back(label);
+
+        // tag encodes slot * 4 + action (0 = -1 frame, 1 = +1 frame, 2 = delete)
+        m_editMenu->addChild(makeImageButton("magical_btn.png", "-1", this,
+            menu_selector(MagicalCounterPopup::onEditRow), {305.f, y}, slot * 4 + 0, 0.42f));
+        m_editMenu->addChild(makeImageButton("magical_btn.png", "+1", this,
+            menu_selector(MagicalCounterPopup::onEditRow), {355.f, y}, slot * 4 + 1, 0.42f));
+        m_editMenu->addChild(makeImageButton("magical_btn.png", "X", this,
+            menu_selector(MagicalCounterPopup::onEditRow), {415.f, y}, slot * 4 + 2, 0.42f));
+    }
+}
+
 void MagicalCounterPopup::showTab(int index) {
+    m_editPage->setVisible(false);
+    m_editMenu->setEnabled(false);
     for (int i = 0; i < kPageCount; ++i) {
         m_pages[i]->setVisible(i == index);
         m_menus[i]->setEnabled(i == index);  // hidden pages must not catch taps
@@ -221,6 +273,16 @@ void MagicalCounterPopup::showTab(int index) {
         case 2: refreshHud(); break;
         case 3: refreshSettings(); break;
     }
+}
+
+void MagicalCounterPopup::showEdit() {
+    for (int i = 0; i < kPageCount; ++i) {
+        m_pages[i]->setVisible(false);
+        m_menus[i]->setEnabled(false);
+    }
+    m_editPage->setVisible(true);
+    m_editMenu->setEnabled(true);
+    refreshEdit();
 }
 
 ScanMode MagicalCounterPopup::currentScan() const {
@@ -244,16 +306,17 @@ void MagicalCounterPopup::refreshCounts() {
         m_bucketValues[i]->setString(std::to_string(n).c_str());
     }
     m_counterStatus->setString(fmt::format(
-        "Recorded clicks: {}   Presses analyzed: {}",
-        session.clicks().size(), m_result.clickFrames.size()
+        "Recorded clicks: {}   Presses analyzed: {}   Watch: {}",
+        session.clicks().size(), m_result.clickFrames.size(),
+        session.isWatching() ? "on" : "off"
     ).c_str());
 }
 
 void MagicalCounterPopup::refreshRecord() {
     auto& session = CounterSession::get();
     m_recordStatus->setString(fmt::format(
-        "Recording: {}   Clicks: {}",
-        session.isRecording() ? "on" : "off", session.clicks().size()
+        "Recording: {}   Clicks: {}   TPS: {}",
+        session.isRecording() ? "on" : "off", session.clicks().size(), session.tps()
     ).c_str());
 }
 
@@ -268,12 +331,28 @@ void MagicalCounterPopup::refreshSettings() {
     auto fps = Mod::get()->getSettingValue<int64_t>("fps");
     m_settingsLabel->setString(fmt::format(
         "Recording TPS: {}\n"
-        "(Change values in the Geode launcher: Installed > Magical Counter)\n\n"
-        "Legacy count at 60/120 TPS: not implemented yet\n"
-        "GD 2.1 physics: not implemented yet\n"
-        "Markers: not implemented yet",
+        "Change values in the Geode launcher: Installed > Magical Counter.\n\n"
+        "GD 2.1 physics (zBot, ReplayBot, TASBot): skipped for now.",
         fps
     ).c_str());
+}
+
+void MagicalCounterPopup::refreshEdit() {
+    auto& clicks = CounterSession::get().clicks();
+    const int pages = std::max(1, (static_cast<int>(clicks.size()) + kEditRows - 1) / kEditRows);
+    m_editPageIdx = std::clamp(m_editPageIdx, 0, pages - 1);
+    m_editHeader->setString(fmt::format("Edit Clicks   page {}/{}", m_editPageIdx + 1, pages).c_str());
+
+    for (int slot = 0; slot < kEditRows; ++slot) {
+        size_t idx = static_cast<size_t>(m_editPageIdx * kEditRows + slot);
+        if (idx < clicks.size()) {
+            const auto& c = clicks[idx];
+            m_editLabels[slot]->setString(fmt::format("#{}   frame {}   {}",
+                idx + 1, c.frame, c.pressed ? "press" : "release").c_str());
+        } else {
+            m_editLabels[slot]->setString("");
+        }
+    }
 }
 
 void MagicalCounterPopup::onTab(CCObject* sender) {
@@ -281,7 +360,8 @@ void MagicalCounterPopup::onTab(CCObject* sender) {
 }
 
 void MagicalCounterPopup::onAnalyze(CCObject*) {
-    m_result = CounterSession::get().analyze(currentScan(), currentAnalysis());
+    auto& session = CounterSession::get();
+    m_result = session.analyze(currentScan(), currentAnalysis(), Mod::get()->getSettingValue<bool>("legacy-count-fps"));
     refreshCounts();
 }
 
@@ -298,11 +378,47 @@ void MagicalCounterPopup::onAnalysisArrow(CCObject* sender) {
 }
 
 void MagicalCounterPopup::onWatch(CCObject*) {
-    m_counterStatus->setString("Watch: not implemented yet");
+    auto& session = CounterSession::get();
+    if (session.isWatching()) {
+        session.stopWatch();
+        m_counterStatus->setString("Watch: off");
+    } else {
+        session.startWatch();
+        m_counterStatus->setString("Watch: on. The macro plays from the start of the next attempt.");
+    }
 }
 
 void MagicalCounterPopup::onEdit(CCObject*) {
-    m_counterStatus->setString("Edit Clicks: not implemented yet");
+    if (CounterSession::get().clicks().empty()) {
+        m_counterStatus->setString("No clicks to edit. Record a macro first.");
+        return;
+    }
+    showEdit();
+}
+
+void MagicalCounterPopup::onEditRow(CCObject* sender) {
+    int tag = static_cast<CCNode*>(sender)->getTag();
+    int slot = tag / 4;
+    int action = tag % 4;
+    size_t idx = static_cast<size_t>(m_editPageIdx * kEditRows + slot);
+    auto& session = CounterSession::get();
+    if (idx >= session.clicks().size()) return;
+
+    if (action == 0) session.shiftClick(idx, -1);
+    else if (action == 1) session.shiftClick(idx, 1);
+    else session.removeClick(idx);
+
+    refreshEdit();
+}
+
+void MagicalCounterPopup::onEditPage(CCObject* sender) {
+    int dir = static_cast<CCNode*>(sender)->getTag() == 0 ? -1 : 1;
+    m_editPageIdx += dir;
+    refreshEdit();
+}
+
+void MagicalCounterPopup::onEditBack(CCObject*) {
+    showTab(0);
 }
 
 void MagicalCounterPopup::onRecord(CCObject*) {
@@ -310,13 +426,41 @@ void MagicalCounterPopup::onRecord(CCObject*) {
     if (session.isRecording()) {
         session.stopRecording();
     } else {
-        session.startRecording();
+        session.startRecording(Mod::get()->getSettingValue<int64_t>("fps"));
     }
     refreshRecord();
 }
 
-void MagicalCounterPopup::onImportExport(CCObject*) {
-    m_recordStatus->setString("Import / Export: not implemented yet");
+void MagicalCounterPopup::onExport(CCObject*) {
+    auto& session = CounterSession::get();
+    auto path = Mod::get()->getSaveDir() / kMacroFile;
+    std::ofstream file(path.string());
+    if (!file) {
+        m_recordStatus->setString("Export failed: cannot write the macro file.");
+        return;
+    }
+    file << serializeClicks(session.clicks(), session.tps());
+    m_recordStatus->setString(fmt::format("Exported {} clicks to {}", session.clicks().size(), kMacroFile).c_str());
+}
+
+void MagicalCounterPopup::onImport(CCObject*) {
+    auto path = Mod::get()->getSaveDir() / kMacroFile;
+    std::ifstream file(path.string());
+    if (!file) {
+        m_recordStatus->setString("Import failed: no macro.json in the mod save folder.");
+        return;
+    }
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+
+    std::vector<ClickRecord> clicks;
+    int64_t tps = 240;
+    if (!parseClicks(buffer.str(), clicks, tps)) {
+        m_recordStatus->setString("Import failed: file is not a Magical Counter macro.");
+        return;
+    }
+    CounterSession::get().setMacro(std::move(clicks), tps);
+    m_recordStatus->setString(fmt::format("Imported {} clicks", CounterSession::get().clicks().size()).c_str());
 }
 
 void MagicalCounterPopup::onToggleSetting(CCObject* sender) {

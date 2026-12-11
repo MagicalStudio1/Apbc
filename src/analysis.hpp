@@ -7,6 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <climits>
+#include <cmath>
+#include <cstdlib>
+#include <sstream>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,8 +18,10 @@ namespace magical {
 
 // One recorded input event, measured in physical frames (ticks).
 struct ClickRecord {
-    int64_t frame;   // tick index when the event happened
-    bool    pressed; // true = press, false = release
+    int64_t frame;      // tick index when the event happened
+    bool    pressed;    // true = press, false = release
+    float   x = 0.f;    // player position when the event happened (for markers)
+    float   y = 0.f;
 };
 
 // Frame-gap buckets for the "Counts" statistic: 1, 2, 3, 4, 5-6, 7-8, 9-12, ...
@@ -138,6 +143,94 @@ inline std::vector<std::string> formatCounts(const AnalysisResult& res) {
         lines.push_back(b.label + ": " + std::to_string(n));
     }
     return lines;
+}
+
+// ---------------------------------------------------------------------------
+// Legacy counting: at 60/120 TPS, convert physical ticks to the 240 TPS
+// virtual tick count (virtual = physical * 240 / tps).
+// ---------------------------------------------------------------------------
+
+inline bool isLegacyTps(int64_t tps) { return tps == 60 || tps == 120; }
+
+inline std::vector<ClickRecord> toVirtualTicks(const std::vector<ClickRecord>& clicks, int64_t tps) {
+    if (!isLegacyTps(tps)) return clicks;
+    std::vector<ClickRecord> out = clicks;
+    const double factor = 240.0 / static_cast<double>(tps);
+    for (auto& c : out) c.frame = static_cast<int64_t>(std::llround(c.frame * factor));
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Macro file format (Magical Counter JSON), used by Export and Import:
+// {"format":"magical-counter","version":1,"tps":240,
+//  "clicks":[{"frame":3,"pressed":true,"x":1.5,"y":2.0}, ...]}
+// ---------------------------------------------------------------------------
+
+inline std::string serializeClicks(const std::vector<ClickRecord>& clicks, int64_t tps) {
+    std::ostringstream out;
+    out << "{\"format\":\"magical-counter\",\"version\":1,\"tps\":" << tps << ",\"clicks\":[";
+    for (size_t i = 0; i < clicks.size(); ++i) {
+        const auto& c = clicks[i];
+        if (i) out << ",";
+        out << "{\"frame\":" << c.frame
+            << ",\"pressed\":" << (c.pressed ? "true" : "false")
+            << ",\"x\":" << c.x << ",\"y\":" << c.y << "}";
+    }
+    out << "]}";
+    return out.str();
+}
+
+// Returns false if the text has no "clicks" array with at least one valid entry
+// and no parse failure. Unknown keys are ignored.
+inline bool parseClicks(const std::string& text, std::vector<ClickRecord>& out, int64_t& tps) {
+    out.clear();
+    tps = 240;
+    if (text.find("\"magical-counter\"") == std::string::npos) return false;
+
+    auto numberAfter = [&](const std::string& s, size_t from, const char* key, double& value) -> bool {
+        size_t k = s.find(key, from);
+        if (k == std::string::npos) return false;
+        size_t colon = s.find(':', k + std::char_traits<char>::length(key));
+        if (colon == std::string::npos) return false;
+        char* end = nullptr;
+        value = std::strtod(s.c_str() + colon + 1, &end);
+        return end != s.c_str() + colon + 1;
+    };
+
+    double tpsValue = 0;
+    if (numberAfter(text, 0, "\"tps\"", tpsValue) && tpsValue > 0) tps = static_cast<int64_t>(tpsValue);
+
+    size_t clicksStart = text.find("\"clicks\"");
+    if (clicksStart == std::string::npos) return false;
+
+    size_t pos = clicksStart;
+    while (true) {
+        size_t f = text.find("\"frame\"", pos);
+        if (f == std::string::npos) break;
+        size_t next = text.find("\"frame\"", f + 7);
+        size_t end = next == std::string::npos ? text.size() : next;
+
+        double frame = 0;
+        if (!numberAfter(text, f, "\"frame\"", frame)) return false;
+
+        bool pressed = true;
+        size_t p = text.find("\"pressed\"", f);
+        if (p != std::string::npos && p < end) {
+            size_t colon = text.find(':', p);
+            size_t v = text.find_first_not_of(" \t\r\n", colon + 1);
+            pressed = !(v != std::string::npos && text.compare(v, 5, "false") == 0);
+        }
+
+        ClickRecord c{static_cast<int64_t>(frame), pressed, 0.f, 0.f};
+        double xv = 0, yv = 0;
+        if (numberAfter(text, f, "\"x\"", xv) && numberAfter(text, f, "\"y\"", yv)) {
+            c.x = static_cast<float>(xv);
+            c.y = static_cast<float>(yv);
+        }
+        out.push_back(c);
+        pos = end;
+    }
+    return !out.empty();
 }
 
 } // namespace magical
