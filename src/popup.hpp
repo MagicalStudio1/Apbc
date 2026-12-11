@@ -6,6 +6,8 @@
 
 #include "analysis.hpp"
 
+using namespace cocos2d;
+
 // Magical Counter panel: tabs Counter / Macro / HUD / Settings.
 class MagicalCounterPopup : public geode::Popup {
 public:
